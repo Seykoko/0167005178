@@ -135,8 +135,22 @@ def main():
     scene = bpy.context.scene
     scene.frame_start = 1
     scene.frame_end = end_frame
-    scene.render.engine = "BLENDER_EEVEE"
-    scene.eevee.taa_render_samples = 16
+    # Blender 4.2+ (including Blender 5) renamed Eevee to BLENDER_EEVEE_NEXT.
+    engine_items = bpy.types.RenderSettings.bl_rna.properties["engine"].enum_items
+    engine_ids = {item.identifier for item in engine_items}
+    if "BLENDER_EEVEE_NEXT" in engine_ids:
+        scene.render.engine = "BLENDER_EEVEE_NEXT"
+    elif "BLENDER_EEVEE" in engine_ids:
+        scene.render.engine = "BLENDER_EEVEE"
+    else:
+        raise RuntimeError(
+            "No supported Eevee render engine found. "
+            f"Available engines: {sorted(engine_ids)}"
+        )
+
+    eevee_settings = getattr(scene, "eevee", None)
+    if eevee_settings is not None and hasattr(eevee_settings, "taa_render_samples"):
+        eevee_settings.taa_render_samples = 16
     scene.render.resolution_x = 720
     scene.render.resolution_y = 1280
     scene.render.resolution_percentage = 100
@@ -160,10 +174,11 @@ def main():
 
     # Linear movement for predictable race timing.
     for obj in bpy.data.objects:
-        if obj.animation_data and obj.animation_data.action:
-            for fc in obj.animation_data.action.fcurves:
-                for keyframe in fc.keyframe_points:
-                    keyframe.interpolation = "LINEAR"
+        action = obj.animation_data.action if obj.animation_data else None
+        # Blender 4.4+ introduced layered actions; fcurves may not be exposed.
+        for fc in getattr(action, "fcurves", ()) if action else ():
+            for keyframe in fc.keyframe_points:
+                keyframe.interpolation = "LINEAR"
 
     scene.frame_set(1)
     print("RENDER_CONFIG", args.title, seconds, fps, scene.render.resolution_x, scene.render.resolution_y)
@@ -177,9 +192,35 @@ def main():
         "-pix_fmt", "yuv420p", "-movflags", "+faststart",
         output_path,
     ]
+    if shutil.which("ffmpeg") is None:
+        raise RuntimeError("FFmpeg executable was not found on PATH")
+    expected_frames = end_frame
+    rendered_frames = [
+        name for name in os.listdir(frames_dir)
+        if name.lower().endswith(".png") and name.startswith("frame_")
+    ]
+    if len(rendered_frames) != expected_frames:
+        raise RuntimeError(
+            f"PNG sequence incomplete: expected {expected_frames} frames, "
+            f"found {len(rendered_frames)}"
+        )
+
+    ffmpeg_cmd.extend(["-frames:v", str(expected_frames)])
+    print("FFMPEG_ENCODE_START", expected_frames, "PNG frames")
     subprocess.run(ffmpeg_cmd, check=True)
     if not os.path.isfile(output_path) or os.path.getsize(output_path) == 0:
         raise RuntimeError("FFmpeg did not create a valid MP4 output")
+
+    probe = subprocess.run(
+        [
+            "ffprobe", "-v", "error", "-select_streams", "v:0",
+            "-show_entries", "stream=codec_name,width,height,pix_fmt",
+            "-show_entries", "format=duration,size",
+            "-of", "default=noprint_wrappers=1", output_path,
+        ],
+        check=True, capture_output=True, text=True,
+    )
+    print("MP4_VERIFICATION\\n" + probe.stdout)
     shutil.rmtree(frames_dir)
     print("OUTPUT_MP4", output_path)
 
