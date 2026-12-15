@@ -1,34 +1,47 @@
-name: Cloud AI Agents - Video Preproduction
+name: Cloud AI Agents and Voxel MP4 Builder
 on:
   workflow_dispatch:
     inputs:
       title:
-        description: "Project or video title"
+        description: "Video title"
         required: true
         default: "Voxel Adventure"
         type: string
       idea:
-        description: "Describe the video idea and key action"
+        description: "Describe the hero, world and main action"
         required: true
+        default: "A voxel hero explores a forest, collects glowing cubes and enters a portal."
         type: string
 permissions:
   contents: read
 concurrency:
-  group: cloud-ai-agents-${{ github.ref }}
+  group: voxel-video-${{ github.ref }}-${{ github.run_id }}
   cancel-in-progress: false
 jobs:
-  plan:
-    name: Run five cloud AI production roles
+  validate:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Run cloud AI agents with provider fallback
+      - run: python -m py_compile scripts/cloud_ai_agents.py
+      - run: python -m unittest discover -s tests -v
+      - run: python scripts/cloud_ai_agents.py --help
+  build-video:
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Blender and FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender ffmpeg
+          blender --version
+          ffmpeg -version | head -n 2
+      - name: Build 11-agent plan with hosted AI and resilient fallback
         env:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -39,14 +52,31 @@ jobs:
           PROJECT_IDEA: ${{ inputs.idea }}
         run: |
           set -euo pipefail
-          python scripts/cloud_ai_agents.py \
-            --title "$PROJECT_TITLE" \
-            --idea "$PROJECT_IDEA" \
-            --output output/cloud_ai_plan.json
-      - name: Upload planning package
+          python3 scripts/cloud_ai_agents.py --title "$PROJECT_TITLE" --idea "$PROJECT_IDEA" --output output/cloud_ai_plan.json
+      - name: Render voxel MP4 with Blender and FFmpeg
+        run: |
+          set -euo pipefail
+          blender -b --python scripts/blender_voxel_render.py -- --plan output/cloud_ai_plan.json --output output/video/${{ github.run_id }}_voxel_adventure.mp4
+      - name: Verify MP4 independently
+        run: |
+          set -euo pipefail
+          FILE="output/video/${{ github.run_id }}_voxel_adventure.mp4"
+          test -s "$FILE"
+          ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,width,height -show_entries format=duration,size -of json "$FILE" | tee output/video/mp4_qc.json
+          python3 - <<'PY'
+          import json,pathlib
+          p=json.loads(pathlib.Path("output/video/mp4_qc.json").read_text())
+          s=p["streams"][0];d=float(p["format"]["duration"])
+          assert s["width"]==720 and s["height"]==1280,s
+          assert d>=4.8,d
+          print(f"FINAL_MP4_QC_PASS {s['codec_name']} {s['width']}x{s['height']} {d:.2f}s")
+          PY
+      - name: Upload video, plan and QC evidence
         uses: actions/upload-artifact@v4
         with:
-          name: cloud-ai-video-plan
-          path: output/cloud_ai_plan.json
+          name: voxel-video-${{ github.run_id }}
+          path: |
+            output/cloud_ai_plan.json
+            output/video/
           if-no-files-found: error
           retention-days: 14

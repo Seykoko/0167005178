@@ -1,49 +1,29 @@
-# Cloud AI Agents — first implementation stage
+# Cloud AI + Blender video pipeline
 
-This workflow uses hosted AI APIs. It does not install local models, use Ollama, or use Google Colab.
+This branch upgrades the plan-only foundation into an 11-role production planner and a CPU-rendered vertical MP4 path. It does not use Google Colab or local LLM/Ollama.
 
-## What it does
+## Workflow
+1. GitHub Actions coordinates eleven specialist roles: Director, Story Architect, Screenwriter, World Builder, Character Designer, Storyboard Artist, Camera Director, Visual Prompt Engineer, Sound Designer, Editor and QC.
+2. Each role tries hosted Groq, then Gemini. Missing keys, quota exhaustion or provider errors are recorded; that role receives an explicitly labelled fallback template and the run continues.
+3. Blender creates and animates a voxel world on the standard CPU runner.
+4. FFmpeg encodes a vertical 720x1280 H.264 MP4.
+5. ffprobe and Python verify file existence, dimensions and duration.
+6. The MP4, QC report and agent plan are uploaded as a unique run artifact; previous artifacts are not overwritten.
 
-GitHub Actions starts five sequential production roles:
-1. Creative Director
-2. Scriptwriter
-3. Storyboard Artist
-4. Visual Prompt Engineer
-5. Quality Controller
-
-Each role receives the original idea and preceding outputs. The workflow writes output/cloud_ai_plan.json and uploads it as the cloud-ai-video-plan artifact.
-
-## Configure API access
-
-In Repository Settings → Secrets and variables → Actions, add:
-- GROQ_API_KEY — primary provider key.
-- GEMINI_API_KEY — optional fallback provider key.
-
-The workflow tries Groq first, then Gemini. If one key is absent or a provider fails, it tries the next provider. If neither is configured and available, the run fails clearly. Never put API keys in workflow inputs, source files, or logs.
-
-Default models:
-- Groq: openai/gpt-oss-120b
-- Gemini: gemini-2.5-flash
-
-Provider model IDs, account eligibility, and free quotas can change. Verify access in each provider dashboard.
+## Optional API secrets
+Add GROQ_API_KEY and/or GEMINI_API_KEY in Repository Settings → Secrets and variables → Actions. No key is needed for the procedural Blender render. Without working keys, all roles use labelled templates, not AI-generated output. Never place API keys in code or workflow inputs.
 
 ## Run
+Actions → Cloud AI Agents and Voxel MP4 Builder → Run workflow. Enter title and idea. Download artifact voxel-video-RUN_ID after success.
 
-1. Open Actions.
-2. Select Cloud AI Agents - Video Preproduction.
-3. Choose Run workflow.
-4. Enter a title and detailed video idea.
-5. Download the cloud-ai-video-plan artifact after success.
+## Honest capability boundaries
+- Eleven roles are sequential specialist calls managed by one orchestrator, not eleven separate machines.
+- Groq/Gemini create text plans, not video frames.
+- MP4 is a procedural Blender voxel animation rendered on CPU and encoded by FFmpeg. It is a real MP4, not neural text-to-video output.
+- Standard public-repository GitHub runners can run CPU jobs under current policy, but do not provide a free general-purpose GPU. GPU larger runners are a paid organization-level feature.
+- API free quotas are limited and account-dependent. Fallback allows video build to continue but is not AI success.
+- Artifacts are retained 14 days; they are not permanent storage.
+- Current output is a short 5-second proof-quality animation with no audio track, not a finished long-form episode.
 
-## Important limitations
-
-- This workflow does not generate an MP4.
-- It does not provide a GPU.
-- It runs five role-specific calls through the configured hosted model provider(s); these are not five separate GPU machines.
-- Free API usage is limited and not guaranteed to be unlimited.
-- Standard GitHub-hosted runners are CPU virtual machines. GitHub GPU-powered larger runners are a separate feature and are not a free standard runner.
-- A separate video-generation API or compute provider is still required for actual AI video rendering. Keep the existing Higgsfield workflow separate until a genuinely usable free video API is selected and tested.
-
-## Privacy
-
-The repository is public. Do not include secrets, private information, or confidential material in public workflow inputs. Review each provider's current data terms before sending sensitive prompts.
+## Status rules
+Unit tests and py_compile validate source only. The build job must finish and its MP4 must pass ffprobe QC before status is MP4_VERIFIED.
