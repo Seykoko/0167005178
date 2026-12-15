@@ -6,7 +6,7 @@ A GitHub Actions starter pipeline for creating original, Minecraft-inspired voxe
 
 - Procedural Blender scene generator (no external assets or paid API required).
 - Original two-character running-race short, with block-built characters, a track, lighting, camera, and keyframed motion.
-- Portrait MP4 output (720x1280, 24 FPS, 20 seconds by default).
+- Portrait MP4 output (720x1280, 24 FPS, 25 seconds by default).
 - Manual GitHub Actions render workflow; finished MP4 is uploaded as a workflow artifact.
 - Separate worker test workflow remains available for parallel task-sharding experiments.
 
@@ -25,7 +25,7 @@ The first scene is a procedural prototype. It does not reproduce Superasker's vi
 Install Blender (3.6+ recommended) and FFmpeg, then run:
 
 ```bash
-blender -b --python scripts/generate_scene.py -- --output output/voxel_short.mp4 --title "Voxel Sprint" --seconds 20
+blender -b --python scripts/generate_scene.py -- --output output/voxel_short.mp4 --title "Voxel Sprint" --seconds 25
 ```
 
 ## Current limitations
