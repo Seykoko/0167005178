@@ -1,0 +1,92 @@
+name: Download Wan2.1 Q4 Full Weights
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/download-wan21-weights.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wan21-q4-weights-download
+  cancel-in-progress: false
+
+jobs:
+  download-and-verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Check available disk space
+        shell: bash
+        run: |
+          set -euo pipefail
+          available_kb="$(df -Pk "$GITHUB_WORKSPACE" | awk 'NR==2 {print $4}')"
+          available_gb="$((available_kb / 1024 / 1024))"
+          echo "Available disk: ${available_gb} GiB"
+          if [ "$available_kb" -lt $((8 * 1024 * 1024)) ]; then
+            echo "::error::At least 8 GiB free disk space is required for the complete Q4 pack."
+            exit 1
+          fi
+
+      - name: Download complete Wan2.1 T2V-1.3B Q4 pack
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p wan21-weights
+          cd wan21-weights
+
+          curl -fL --retry 5 --retry-all-errors --continue-at - \
+            -o Wan2.1-T2V-1.3B-Q4_K_S.gguf \
+            https://huggingface.co/off-grid-ai/Wan2.1-T2V-1.3B-GGUF/resolve/main/Wan2.1-T2V-1.3B-Q4_K_S.gguf
+
+          curl -fL --retry 5 --retry-all-errors --continue-at - \
+            -o umt5-xxl-encoder-Q4_K_M.gguf \
+            https://huggingface.co/off-grid-ai/Video-Companions-GGUF/resolve/main/umt5-xxl-encoder-Q4_K_M.gguf
+
+          curl -fL --retry 5 --retry-all-errors --continue-at - \
+            -o wan_2.1_vae.safetensors \
+            https://huggingface.co/off-grid-ai/Video-Companions-GGUF/resolve/main/wan_2.1_vae.safetensors
+
+          curl -fL --retry 5 --retry-all-errors \
+            -o SHA256SUMS \
+            https://huggingface.co/off-grid-ai/Video-Companions-GGUF/resolve/main/SHA256SUMS
+
+          curl -fL --retry 5 --retry-all-errors \
+            -o LICENSE-generator.txt \
+            https://huggingface.co/off-grid-ai/Wan2.1-T2V-1.3B-GGUF/resolve/main/LICENSE.txt || true
+
+          curl -fL --retry 5 --retry-all-errors \
+            -o NOTICE-generator.txt \
+            https://huggingface.co/off-grid-ai/Wan2.1-T2V-1.3B-GGUF/resolve/main/NOTICE || true
+
+      - name: Verify all three model components
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd wan21-weights
+
+          echo "Verifying generator SHA-256..."
+          echo "65181afff758fba25cf311399ccb0638a746f8e0e6533e07a84a5a23e0c12318  Wan2.1-T2V-1.3B-Q4_K_S.gguf" | sha256sum -c -
+
+          echo "Verifying companion files against publisher checksum manifest..."
+          grep -E ' (umt5-xxl-encoder-Q4_K_M.gguf|wan_2.1_vae.safetensors)$' SHA256SUMS > companion.sha256
+          test "$(wc -l < companion.sha256)" -eq 2
+          sha256sum -c companion.sha256
+
+          echo "Checking expected files and sizes..."
+          test "$(stat -c %s Wan2.1-T2V-1.3B-Q4_K_S.gguf)" -eq 816061024
+          test -s umt5-xxl-encoder-Q4_K_M.gguf
+          test -s wan_2.1_vae.safetensors
+          du -h *.gguf *.safetensors
+          sha256sum Wan2.1-T2V-1.3B-Q4_K_S.gguf umt5-xxl-encoder-Q4_K_M.gguf wan_2.1_vae.safetensors
+
+      - name: Upload verified full Q4 model pack
+        uses: actions/upload-artifact@v4
+        with:
+          name: wan21-t2v-1.3b-q4-full-pack
+          path: wan21-weights/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
