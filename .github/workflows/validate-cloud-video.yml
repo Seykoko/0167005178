@@ -1,0 +1,30 @@
+name: Cloud Video Studio Validation
+on:
+  push:
+    branches: [cloud-ai-agent-foundation]
+  pull_request:
+    branches: [main]
+    paths:
+      - "scripts/cloud_ai_agents.py"
+      - "scripts/cloud_video.py"
+      - "tests/**"
+      - ".github/workflows/**"
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile production scripts
+        run: python -m py_compile scripts/cloud_ai_agents.py scripts/cloud_video.py
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -v
+      - name: Confirm Blender is not part of this workflow
+        run: |
+          ! grep -Rni "blender" .github/workflows/cloud-ai-agents.yml scripts/cloud_ai_agents.py scripts/cloud_video.py
+          echo "NO_BLENDER_REFERENCE_IN_ACTIVE_PIPELINE"
