@@ -1,5 +1,7 @@
 name: Cloud AI Agents and Voxel MP4 Builder
 on:
+  push:
+    branches: [cloud-ai-agent-foundation]
   workflow_dispatch:
     inputs:
       title:
@@ -48,8 +50,8 @@ jobs:
           GROQ_MODEL: openai/gpt-oss-120b
           GEMINI_MODEL: gemini-2.5-flash
           AI_PROVIDER_ORDER: groq,gemini
-          PROJECT_TITLE: ${{ inputs.title }}
-          PROJECT_IDEA: ${{ inputs.idea }}
+          PROJECT_TITLE: ${{ inputs.title || 'Voxel Adventure' }}
+          PROJECT_IDEA: ${{ inputs.idea || 'A voxel hero explores a forest, collects glowing cubes and enters a portal.' }}
         run: |
           set -euo pipefail
           python3 scripts/cloud_ai_agents.py --title "$PROJECT_TITLE" --idea "$PROJECT_IDEA" --output output/cloud_ai_plan.json
