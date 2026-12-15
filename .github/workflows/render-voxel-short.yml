@@ -1,6 +1,10 @@
 name: Render Voxel Short
 
 on:
+  push:
+    paths:
+      - ".github/workflows/render-voxel-short.yml"
+      - "scripts/generate_scene.py"
   workflow_dispatch:
     inputs:
       title:
@@ -34,8 +38,8 @@ jobs:
       - name: Generate and render original voxel animation
         shell: bash
         env:
-          SHORT_TITLE: ${{ inputs.title }}
-          SHORT_SECONDS: ${{ inputs.seconds }}
+          SHORT_TITLE: ${{ inputs.title || 'Voxel Sprint' }}
+          SHORT_SECONDS: ${{ inputs.seconds || '25' }}
         run: |
           set -euo pipefail
           mkdir -p output
