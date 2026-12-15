@@ -1,84 +1,73 @@
 #!/usr/bin/env python3
-"""Eleven-role hosted-AI production manager with safe offline fallback."""
+"""Eleven hosted specialist calls using Zhipu's free GLM Flash text model."""
 from __future__ import annotations
-import argparse,json,os,pathlib,sys,urllib.error,urllib.parse,urllib.request
+import argparse, json, os, pathlib, sys, time, urllib.error, urllib.request
 from typing import Any
-AGENTS=[
-("01_director","AI Director","Set creative direction, audience, visual rules and success criteria."),
-("02_story","Story Architect","Build a beginning-middle-end story and emotional arc."),
-("03_script","Screenwriter","Write scene-by-scene action, dialogue and continuity."),
-("04_world","World Builder","Define voxel world, locations, props and environmental logic."),
-("05_character","Character Designer","Define hero and supporting characters with consistent appearance."),
-("06_storyboard","Storyboard Artist","Create numbered shots with framing, movement, timing and action."),
-("07_camera","Camera Director","Specify camera lens, movement, composition and vertical framing."),
-("08_prompt","Visual Prompt Engineer","Create scene prompts and negative prompts."),
-("09_audio","Sound Designer","Specify ambience, effects and legally-safe audio plan."),
-("10_editor","Editor","Define pacing, transitions, title-safe zones and timeline."),
-("11_qc","Quality Controller","Audit continuity, feasibility, safety and actionable fixes.")]
-def post_json(url:str,headers:dict[str,str],payload:dict[str,Any])->dict[str,Any]:
- req=urllib.request.Request(url,data=json.dumps(payload).encode(),headers=headers,method="POST")
- try:
-  with urllib.request.urlopen(req,timeout=75) as r: raw=r.read()
- except urllib.error.HTTPError as e: raise RuntimeError(f"HTTP_{e.code}") from None
- except (urllib.error.URLError,TimeoutError): raise RuntimeError("NETWORK_OR_TIMEOUT") from None
- try: data=json.loads(raw.decode("utf-8"))
- except (UnicodeDecodeError,json.JSONDecodeError): raise RuntimeError("INVALID_PROVIDER_JSON") from None
- if not isinstance(data,dict): raise RuntimeError("INVALID_PROVIDER_RESPONSE")
- return data
-def groq(prompt:str)->str:
- key=os.getenv("GROQ_API_KEY","").strip()
- if not key: raise RuntimeError("GROQ_KEY_MISSING")
- data=post_json("https://api.groq.com/openai/v1/chat/completions",{"Authorization":f"Bearer {key}","Content-Type":"application/json"},
- {"model":os.getenv("GROQ_MODEL","openai/gpt-oss-120b"),"messages":[{"role":"system","content":"You are a specialist in a coordinated 3D video production studio."},{"role":"user","content":prompt}],"temperature":0.55,"max_tokens":1800})
- try: return str(data["choices"][0]["message"]["content"]).strip()
- except (KeyError,IndexError,TypeError): raise RuntimeError("GROQ_EMPTY_RESPONSE") from None
-def gemini(prompt:str)->str:
- key=os.getenv("GEMINI_API_KEY","").strip()
- if not key: raise RuntimeError("GEMINI_KEY_MISSING")
- model=os.getenv("GEMINI_MODEL","gemini-2.5-flash")
- url=f"https://generativelanguage.googleapis.com/v1beta/models/{urllib.parse.quote(model,safe='')}:generateContent?key={urllib.parse.quote(key,safe='')}"
- data=post_json(url,{"Content-Type":"application/json"},{"contents":[{"parts":[{"text":prompt}]}],"generationConfig":{"temperature":0.55,"maxOutputTokens":2200}})
- try: return "\n".join(str(p.get("text","")) for p in data["candidates"][0]["content"]["parts"]).strip()
- except (KeyError,IndexError,TypeError): raise RuntimeError("GEMINI_EMPTY_RESPONSE") from None
-def ask(prompt:str)->tuple[str,str]:
- errors=[]
- for name in [x.strip().lower() for x in os.getenv("AI_PROVIDER_ORDER","groq,gemini").split(",") if x.strip()]:
-  try:
-   if name=="groq": return groq(prompt),"groq"
-   if name=="gemini": return gemini(prompt),"gemini"
-   errors.append(name+":UNSUPPORTED")
-  except Exception as e: errors.append(name+":"+str(e)[:80])
- raise RuntimeError(";".join(errors) or "NO_PROVIDER_CONFIGURED")
-def offline_output(role:str,task:str,title:str,idea:str)->str:
- return (f"OFFLINE_FALLBACK for {role}. Project: {title}. Core idea: {idea}. Task: {task} "
- "Use a consistent blocky voxel style, maintain character/world continuity, keep action achievable in Blender, "
- "and flag assumptions for human review. This is a template, not AI-generated content.")
-def run(title:str,idea:str,output_path:pathlib.Path)->dict[str,Any]:
- outputs=[];counts={};failures=[]
- for aid,role,task in AGENTS:
-  context=json.dumps(outputs,ensure_ascii=False,indent=2)[-12000:] if outputs else "No previous outputs."
-  prompt=f"PROJECT: {title}\nIDEA: {idea}\nPREVIOUS OUTPUTS:\n{context}\nROLE: {role}\nTASK: {task}\nReturn practical production instructions. Preserve continuity. Do not claim rendering or QC happened."
-  try:
-   result,provider=ask(prompt); mode="HOSTED_AI"
-  except Exception as e:
-   result=offline_output(role,task,title,idea);provider="offline_fallback";mode="FALLBACK"
-   failures.append({"agent_id":aid,"reason":str(e)[:160]})
-  counts[provider]=counts.get(provider,0)+1
-  outputs.append({"agent_id":aid,"role":role,"mode":mode,"provider":provider,"output":result})
-  print(f"AGENT_COMPLETE {aid} mode={mode} provider={provider}",flush=True)
- package={"schema_version":"2.0","status":"PLAN_READY_WITH_FALLBACK" if failures else "AI_PLAN_READY",
- "request_id":os.getenv("GITHUB_RUN_ID","local")+"-"+os.getenv("GITHUB_RUN_ATTEMPT","1"),
- "title":title,"idea":idea,"agent_count":len(outputs),"agents":outputs,"provider_call_counts":counts,
- "provider_failures":failures,"video_generated":False,
- "render_spec":{"style":"voxel_adventure","orientation":"portrait","width":720,"height":1280,"fps":24,"duration_seconds":5},
- "honesty":{"roles_are_sequential_specialist_calls_not_11_machines":True,"fallback_is_not_ai_generated":True,"mp4_requires_blender_and_ffmpeg_qc":True}}
- output_path.parent.mkdir(parents=True,exist_ok=True);output_path.write_text(json.dumps(package,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
- print(f"PLAN_PACKAGE_WRITTEN={output_path}",flush=True);return package
-def main()->int:
- p=argparse.ArgumentParser();p.add_argument("--title",required=True);p.add_argument("--idea",required=True);p.add_argument("--output",default="output/cloud_ai_plan.json")
- a=p.parse_args()
- if not a.title.strip() or not a.idea.strip(): p.error("title and idea must not be empty")
- run(a.title.strip(),a.idea.strip(),pathlib.Path(a.output));return 0
+API_BASE = "https://open.bigmodel.cn/api/paas/v4"
+AGENTS = [
+("01_director","AI Director","Set creative direction, audience, visual rules and measurable success criteria."),
+("02_story","Story Architect","Create a clear beginning, middle and ending with a compelling emotional arc."),
+("03_script","Screenwriter","Write concise scene action and ensure the story can be shown visually."),
+("04_world","World Builder","Define locations, props, lighting, atmosphere and environmental logic."),
+("05_character","Character Designer","Define original characters and precise visual traits that must remain consistent."),
+("06_storyboard","Storyboard Artist","Plan a sequence of readable shots with framing, action and timing."),
+("07_camera","Camera Director","Specify camera angle, movement, composition and portrait framing."),
+("08_prompt","Visual Prompt Engineer","Write the final detailed text-to-video prompt and a negative prompt."),
+("09_audio","Sound Designer","Specify sound and music intent; do not claim audio was generated unless present."),
+("10_editor","Editor","Specify pacing, continuity and how the generated clip should be delivered."),
+("11_qc","Quality Controller","Review the plan for continuity, feasibility, safety and concrete fixes."),
+]
+def request_json(url: str, api_key: str, payload: dict[str, Any]) -> dict[str, Any]:
+    body=json.dumps(payload,ensure_ascii=False).encode("utf-8")
+    req=urllib.request.Request(url,data=body,headers={"Authorization":f"Bearer {api_key}","Content-Type":"application/json","Accept":"application/json"},method="POST")
+    for attempt in range(4):
+        try:
+            with urllib.request.urlopen(req,timeout=90) as response: data=json.loads(response.read().decode("utf-8"))
+            if not isinstance(data,dict): raise RuntimeError("Provider returned a non-object JSON response")
+            return data
+        except urllib.error.HTTPError as exc:
+            detail=exc.read().decode("utf-8",errors="replace")[:1200]
+            if (exc.code==429 or 500<=exc.code<600) and attempt<3:
+                time.sleep(min(30,3*(2**attempt))); continue
+            raise RuntimeError(f"Zhipu text API HTTP {exc.code}: {detail}") from None
+        except (urllib.error.URLError,TimeoutError,json.JSONDecodeError) as exc:
+            if attempt<3: time.sleep(min(30,3*(2**attempt))); continue
+            raise RuntimeError(f"Zhipu text API network/JSON error: {type(exc).__name__}") from None
+    raise RuntimeError("Zhipu text API retry limit reached")
+def ask(prompt: str) -> str:
+    key=os.environ.get("ZHIPU_API_KEY","").strip()
+    if not key: raise RuntimeError("ZHIPU_API_KEY_MISSING: add the ZHIPU_API_KEY repository secret.")
+    model=os.environ.get("ZHIPU_TEXT_MODEL","glm-4.7-flash")
+    data=request_json(f"{API_BASE}/chat/completions",key,{"model":model,"messages":[
+        {"role":"system","content":"You are one specialist in a professional AI video production studio. Return concrete, concise production decisions. Never claim that a video has been rendered."},
+        {"role":"user","content":prompt}],"temperature":0.55,"max_tokens":1600})
+    try: content=data["choices"][0]["message"]["content"]
+    except (KeyError,IndexError,TypeError): raise RuntimeError("Zhipu text API returned no assistant content") from None
+    if not isinstance(content,str) or not content.strip(): raise RuntimeError("Zhipu text API returned empty assistant content")
+    return content.strip()
+def run(title: str, idea: str, output_path: pathlib.Path) -> dict[str, Any]:
+    if not os.environ.get("ZHIPU_API_KEY","").strip():
+        raise RuntimeError("ZHIPU_API_KEY_MISSING: refusing offline fallback or fake AI-agent success.")
+    outputs=[]
+    for agent_id,role,task in AGENTS:
+        context=json.dumps(outputs,ensure_ascii=False)[-9000:] if outputs else "No prior agent outputs."
+        prompt=(f"PROJECT TITLE: {title}\nCORE IDEA: {idea}\nPREVIOUS AGENT OUTPUTS: {context}\n"
+                f"YOUR ROLE: {role}\nTASK: {task}\nKeep all character and world details consistent. Return actionable production content.")
+        result=ask(prompt)
+        outputs.append({"agent_id":agent_id,"role":role,"provider":"zhipu","model":os.environ.get("ZHIPU_TEXT_MODEL","glm-4.7-flash"),"output":result})
+        print(f"AGENT_COMPLETE {agent_id} provider=zhipu",flush=True)
+    package={"schema_version":"3.0","status":"AI_PLAN_READY","title":title,"idea":idea,"agent_count":len(outputs),
+             "agents":outputs,"provider":"zhipu","text_model":os.environ.get("ZHIPU_TEXT_MODEL","glm-4.7-flash"),
+             "video_generated":False,"honesty":{"agents_are_11_sequential_specialist_model_calls":True,"offline_fallback_used":False,"video_generation_is_a_separate_cloud_model_call":True}}
+    output_path.parent.mkdir(parents=True,exist_ok=True)
+    output_path.write_text(json.dumps(package,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
+    print(f"PLAN_PACKAGE_WRITTEN={output_path}",flush=True)
+    return package
+def main() -> int:
+    p=argparse.ArgumentParser();p.add_argument("--title",required=True);p.add_argument("--idea",required=True);p.add_argument("--output",default="output/production_plan.json")
+    a=p.parse_args()
+    if not a.title.strip() or not a.idea.strip(): p.error("title and idea must not be empty")
+    run(a.title.strip(),a.idea.strip(),pathlib.Path(a.output));return 0
 if __name__=="__main__":
- try: raise SystemExit(main())
- except Exception as e: print(f"ERROR: {e}",file=sys.stderr);raise SystemExit(1)
+    try: raise SystemExit(main())
+    except Exception as exc: print(f"ERROR: {exc}",file=sys.stderr);raise SystemExit(1)
