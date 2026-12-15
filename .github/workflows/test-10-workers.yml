@@ -1,4 +1,4 @@
-name: Test 20 Parallel Workers
+name: Test 20 Distributed Workers
 
 on:
   push:
@@ -18,10 +18,22 @@ jobs:
       matrix:
         worker: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
     steps:
-      - name: Report worker
+      - name: Process assigned shard
+        shell: bash
         run: |
-          echo "Worker ${{ matrix.worker }} started"
-          echo "Runner: ${{ runner.os }}"
-          date -u
-          sleep 60
-          echo "Worker ${{ matrix.worker }} finished"
+          set -euo pipefail
+          WORKER=${{ matrix.worker }}
+          TOTAL_WORKERS=20
+          TOTAL_TASKS=200
+          echo "Worker $WORKER started"
+          echo "Assigned task IDs:"
+          COUNT=0
+          for TASK_ID in $(seq 1 "$TOTAL_TASKS"); do
+            if (( (TASK_ID - 1) % TOTAL_WORKERS + 1 == WORKER )); then
+              echo "Worker $WORKER processing task $TASK_ID"
+              COUNT=$((COUNT + 1))
+            fi
+          done
+          echo "Worker $WORKER assigned_count=$COUNT"
+          sleep 90
+          echo "Worker $WORKER finished"
