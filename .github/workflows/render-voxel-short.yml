@@ -9,9 +9,9 @@ on:
         default: "Voxel Sprint"
         type: string
       seconds:
-        description: "Video duration (8-30 seconds)"
+        description: "Video duration (8-30 seconds; default 25)"
         required: true
-        default: "20"
+        default: "25"
         type: string
 
 permissions:
@@ -33,14 +33,17 @@ jobs:
 
       - name: Generate and render original voxel animation
         shell: bash
+        env:
+          SHORT_TITLE: ${{ inputs.title }}
+          SHORT_SECONDS: ${{ inputs.seconds }}
         run: |
           set -euo pipefail
           mkdir -p output
           blender --version
           blender -b --python scripts/generate_scene.py -- \
             --output output/voxel_short.mp4 \
-            --title "${{ inputs.title }}" \
-            --seconds "${{ inputs.seconds }}"
+            --title "$SHORT_TITLE" \
+            --seconds "$SHORT_SECONDS"
 
       - name: Verify MP4 output
         run: |
