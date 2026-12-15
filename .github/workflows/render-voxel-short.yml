@@ -1,0 +1,57 @@
+name: Render Voxel Short
+
+on:
+  workflow_dispatch:
+    inputs:
+      title:
+        description: "Original short title"
+        required: true
+        default: "Voxel Sprint"
+        type: string
+      seconds:
+        description: "Video duration (8-30 seconds)"
+        required: true
+        default: "20"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    name: Build and render MP4
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout project
+        uses: actions/checkout@v4
+
+      - name: Install Blender and FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender ffmpeg
+
+      - name: Generate and render original voxel animation
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p output
+          blender --version
+          blender -b --python scripts/generate_scene.py -- \
+            --output output/voxel_short.mp4 \
+            --title "${{ inputs.title }}" \
+            --seconds "${{ inputs.seconds }}"
+
+      - name: Verify MP4 output
+        run: |
+          set -euo pipefail
+          test -s output/voxel_short.mp4
+          ffprobe -v error -show_entries format=duration,size -of default=noprint_wrappers=1 output/voxel_short.mp4
+
+      - name: Upload rendered MP4
+        uses: actions/upload-artifact@v4
+        with:
+          name: voxel-short-mp4
+          path: output/voxel_short.mp4
+          if-no-files-found: error
+          retention-days: 14
