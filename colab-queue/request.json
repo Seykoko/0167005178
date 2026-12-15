@@ -1,7 +1,7 @@
 {
-  "request_id": "colab-bridge-smoke-test-20261216",
-  "created_at": "2026-12-15T19:42:44.853Z",
-  "prompt": "SMOKE TEST ONLY: print GPU name and confirm the GitHub request was received. Do not generate video.",
+  "request_id": "wan21-video-smoke-test-20261216",
+  "created_at": "2026-12-15T19:48:02.223Z",
+  "prompt": "Create a short cinematic 3D voxel sandbox video: a small block-built village at sunrise, a blocky character walks along a grassy path toward a wooden house, gentle camera push-in, warm lighting, smooth motion, no text, no logos.",
   "status": "queued",
-  "note": "Public test request; contains no secrets."
+  "note": "Public video-generation smoke test. No secrets or personal data."
 }
