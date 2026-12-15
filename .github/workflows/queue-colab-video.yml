@@ -1,0 +1,56 @@
+name: Queue request for Colab GPU
+on:
+  workflow_dispatch:
+    inputs:
+      prompt:
+        description: "Video prompt to send to the connected Colab runtime"
+        required: true
+        type: string
+      request_id:
+        description: "Unique request ID (optional)"
+        required: false
+        type: string
+permissions:
+  contents: write
+concurrency:
+  group: colab-video-request
+  cancel-in-progress: false
+jobs:
+  publish-request:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish request to public Colab polling queue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PROMPT: ${{ inputs.prompt }}
+          REQUEST_ID: ${{ inputs.request_id }}
+          REPOSITORY: ${{ github.repository }}
+          BRANCH: ${{ github.ref_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json, os, uuid
+          from datetime import datetime, timezone
+          prompt = os.environ["PROMPT"].strip()
+          if not prompt:
+              raise SystemExit("Prompt must not be empty")
+          request_id = os.environ.get("REQUEST_ID", "").strip() or str(uuid.uuid4())
+          payload = {
+              "request_id": request_id,
+              "created_at": datetime.now(timezone.utc).isoformat(),
+              "prompt": prompt,
+              "status": "queued",
+              "note": "Public queue payload. Do not put secrets or private data in prompts."
+          }
+          with open("request.json", "w", encoding="utf-8") as f:
+              json.dump(payload, f, ensure_ascii=False, indent=2)
+          PY
+          SHA="$(python -c 'import json; print(json.load(open("request.json"))["request_id"])')"
+          CONTENT="$(base64 -w0 request.json)"
+          API="https://api.github.com/repos/$REPOSITORY/contents/colab-queue/request.json"
+          CURRENT="$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "$API" || true)"
+          OLD_SHA="$(python -c 'import json,sys; d=json.load(sys.stdin); print(d.get("sha",""))' <<<"$CURRENT" 2>/dev/null || true)"
+          BODY="$(python -c 'import json,os; print(json.dumps({"message":"Queue Colab video request","content":os.environ["CONTENT"],"branch":os.environ["BRANCH"],**({"sha":os.environ["OLD_SHA"]} if os.environ["OLD_SHA"] else {})}))' )"
+          curl -fsSL -X PUT "$API" -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" -H "Content-Type: application/json" -d "$BODY" >/dev/null
+          echo "Published request ID: $SHA"
