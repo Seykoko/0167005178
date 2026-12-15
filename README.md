@@ -1,47 +1,46 @@
-# Voxel Shorts Studio — Higgsfield AI Edition
+# Cloud AI Video Studio — Higgsfield-Quality Reference (No Blender)
 
-GitHub Actions workflow that sends a written prompt to the official Higgsfield API, waits for generation, downloads the resulting MP4, verifies it with FFprobe, and uploads it as an Actions artifact.
+Higgsfield is a visual-quality reference only. This project does not call the paid Higgsfield API.
 
-## Video workflow
+## Pipeline
 
-1. ChatGPT prepares the creative brief and production-ready prompt.
-2. GitHub Actions receives the prompt through **Actions → Higgsfield AI Video → Run workflow**.
-3. Python submits the prompt to Higgsfield Wan 2.7 Text-to-Video.
-4. The worker polls the request until it completes or fails.
-5. The worker downloads the MP4 and verifies that it contains a video stream.
-6. GitHub uploads the verified MP4 as the `higgsfield-ai-video` artifact.
+1. AI Director coordinates 11 sequential specialist calls to Zhipu's hosted GLM-4.7-Flash text model.
+2. Specialist outputs create a continuity-aware production plan and composed video prompt.
+3. Zhipu CogVideoX-Flash performs cloud text-to-video generation.
+4. GitHub Actions polls the asynchronous task and downloads the provider MP4.
+5. FFmpeg normalizes the MP4; FFprobe checks that a real video stream exists.
+6. GitHub uploads the MP4, 11-agent plan and QC JSON as one run artifact.
 
-Blender is not used in this video-generation workflow. FFmpeg is installed only as a media utility; the current workflow uses FFprobe to verify the downloaded video.
+No Blender, local AI, Ollama, Qwen, Google Colab or paid Higgsfield API is used.
 
-## Required one-time setup
+## Free model and limits
 
-Create an API key at https://open.higgsfield.ai/api-keys, then add the complete credential as a repository Actions secret:
+Zhipu's published API price list currently lists both GLM-4.7-Flash text inference and CogVideoX-Flash video generation as free. Free does not mean unlimited: account concurrency, service load, rate limits, model availability and provider policy still apply. Requests can be queued or rejected, including with HTTP 429. No unlimited throughput or guaranteed generation time is promised.
 
-- Repository → Settings → Secrets and variables → Actions → New repository secret
-- Name: `HF_API_KEY`
-- Secret: paste the complete Higgsfield API credential exactly as issued.
+An API key is required even when the model price is zero. The key must belong to a Zhipu BigModel account with access to both models.
 
-Never commit the API key to the repository or put it in workflow inputs. The key is read only from the GitHub Actions secret.
+## One-time setup
 
-Higgsfield API is separate from the consumer website subscription and uses a prepaid USD balance. A website subscription or website credits do not automatically fund API usage.
+1. Create/sign in to a Zhipu BigModel account at https://bigmodel.cn/.
+2. Create an API key from the platform console.
+3. In GitHub open Seykoko/0167005178 → Settings → Secrets and variables → Actions.
+4. Add a repository secret named ZHIPU_API_KEY with the complete key.
+5. Never paste the key into workflow inputs, source files, commits or chat.
 
 ## Run
 
-1. Open the repository's **Actions** tab.
-2. Select **Higgsfield AI Video**.
-3. Choose **Run workflow**.
-4. Edit the title, prompt, duration (2–15 seconds), and resolution.
-5. Start the workflow and wait for the job to finish.
-6. Download the `higgsfield-ai-video` artifact.
+1. Open the repository Actions tab.
+2. Select Cloud AI Video Studio (No Blender).
+3. Select Run workflow, enter the title and idea, and start.
+4. Wait for the 11 hosted-agent calls, CogVideoX cloud generation, FFmpeg normalization and FFprobe QC.
+5. Download the run artifact cloud-ai-video-<run id>.
 
-The workflow is manual-only to avoid accidental paid generations on every push.
+## Output and verification
 
-## Current scope and limitations
+The artifact contains output/video/final_video.mp4, output/video/video_qc.json and output/production_plan.json.
 
-- Uses the documented Higgsfield `wan/v2.7/text-to-video` endpoint.
-- One generated clip per workflow run; duration is 2–15 seconds per clip.
-- Portrait 9:16 output.
-- No Blender rendering.
-- No automatic multi-clip story assembly, voice-over, or music mix yet.
-- A successful GitHub workflow requires a valid `HF_API_KEY` secret and sufficient Higgsfield API balance.
-- API access, billing, and live generation have not been verified from this repository until a run completes with an uploaded MP4 artifact.
+The workflow fails closed if the API key is missing, any hosted specialist call fails, the video provider rejects the request, or the final MP4 has no valid video stream. It does not substitute an offline template and call that AI success.
+
+The first end-to-end target is one short cloud-generated clip. Actual duration and dimensions are read from the returned MP4; the pipeline does not invent a duration or claim a target length the provider did not return. Multi-shot assembly and audio generation are not claimed unless separately implemented and verified.
+
+GitHub Actions artifacts are retained for 14 days. Permanent Google Drive storage is not configured.
