@@ -1,7 +1,5 @@
-name: Cloud AI Agents and Voxel MP4 Builder
+name: Cloud AI Video Studio (No Blender)
 on:
-  push:
-    branches: [cloud-ai-agent-foundation]
   workflow_dispatch:
     inputs:
       title:
@@ -10,15 +8,15 @@ on:
         default: "Voxel Adventure"
         type: string
       idea:
-        description: "Describe the hero, world and main action"
+        description: "Describe the characters, world and action"
         required: true
-        default: "A voxel hero explores a forest, collects glowing cubes and enters a portal."
+        default: "An original voxel hero runs through a glowing forest, discovers a floating crystal and opens a mysterious portal."
         type: string
 permissions:
   contents: read
 concurrency:
-  group: voxel-video-${{ github.ref }}-${{ github.run_id }}
-  cancel-in-progress: false
+  group: cloud-video-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   validate:
     runs-on: ubuntu-latest
@@ -28,58 +26,43 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python -m py_compile scripts/cloud_ai_agents.py
+      - run: python -m py_compile scripts/cloud_ai_agents.py scripts/cloud_video.py
       - run: python -m unittest discover -s tests -v
-      - run: python scripts/cloud_ai_agents.py --help
-  build-video:
+  generate-video:
     needs: validate
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - name: Install Blender, FFmpeg and headless graphics runtime
+      - name: Install FFmpeg only (no Blender)
         run: |
           sudo apt-get update
-          sudo apt-get install -y blender ffmpeg libegl1 libgl1 libxrender1 libxi6 libxfixes3 libxkbcommon0 libsm6
-          ldconfig -p | grep -E 'libEGL.so.1|libGL.so.1'
-          blender --version
+          sudo apt-get install -y ffmpeg
           ffmpeg -version | head -n 2
-      - name: Build 11-agent plan with hosted AI and resilient fallback
+          ffprobe -version | head -n 1
+      - name: Run 11 hosted AI specialist agents
         env:
-          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          GROQ_MODEL: openai/gpt-oss-120b
-          GEMINI_MODEL: gemini-2.5-flash
-          AI_PROVIDER_ORDER: groq,gemini
-          PROJECT_TITLE: ${{ inputs.title || 'Voxel Adventure' }}
-          PROJECT_IDEA: ${{ inputs.idea || 'A voxel hero explores a forest, collects glowing cubes and enters a portal.' }}
+          ZHIPU_API_KEY: ${{ secrets.ZHIPU_API_KEY }}
+          ZHIPU_TEXT_MODEL: glm-4.7-flash
+          VIDEO_TITLE: ${{ inputs.title }}
+          VIDEO_IDEA: ${{ inputs.idea }}
         run: |
           set -euo pipefail
-          python3 scripts/cloud_ai_agents.py --title "$PROJECT_TITLE" --idea "$PROJECT_IDEA" --output output/cloud_ai_plan.json
-      - name: Render voxel MP4 with Blender and FFmpeg
+          python scripts/cloud_ai_agents.py --title "$VIDEO_TITLE" --idea "$VIDEO_IDEA" --output output/production_plan.json
+      - name: Generate video with free CogVideoX-Flash API and verify MP4
+        env:
+          ZHIPU_API_KEY: ${{ secrets.ZHIPU_API_KEY }}
+          VIDEO_TITLE: ${{ inputs.title }}
         run: |
           set -euo pipefail
-          blender -b --python scripts/blender_voxel_render.py -- --plan output/cloud_ai_plan.json --output output/video/${{ github.run_id }}_voxel_adventure.mp4
-      - name: Verify MP4 independently
-        run: |
-          set -euo pipefail
-          FILE="output/video/${{ github.run_id }}_voxel_adventure.mp4"
-          test -s "$FILE"
-          ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,width,height -show_entries format=duration,size -of json "$FILE" | tee output/video/mp4_qc.json
-          python3 - <<'PY'
-          import json,pathlib
-          p=json.loads(pathlib.Path("output/video/mp4_qc.json").read_text())
-          s=p["streams"][0];d=float(p["format"]["duration"])
-          assert s["width"]==720 and s["height"]==1280,s
-          assert d>=4.8,d
-          print(f"FINAL_MP4_QC_PASS {s['codec_name']} {s['width']}x{s['height']} {d:.2f}s")
-          PY
-      - name: Upload video, plan and QC evidence
+          python scripts/cloud_video.py --plan output/production_plan.json --title "$VIDEO_TITLE" --output output/video/final_video.mp4 --qc output/video/video_qc.json
+      - name: Upload MP4 and production evidence
         uses: actions/upload-artifact@v4
         with:
-          name: voxel-video-${{ github.run_id }}
+          name: cloud-ai-video-${{ github.run_id }}
           path: |
-            output/cloud_ai_plan.json
-            output/video/
+            output/production_plan.json
+            output/video/final_video.mp4
+            output/video/video_qc.json
           if-no-files-found: error
           retention-days: 14
