@@ -1,6 +1,8 @@
 import argparse
 import os
 import sys
+import shutil
+import subprocess
 import bpy
 from mathutils import Vector
 
@@ -142,12 +144,19 @@ def main():
     scene.world.color = (0.12, 0.12, 0.12)
     scene.view_settings.view_transform = "Standard"
     scene.view_settings.look = "Medium High Contrast"
-    scene.render.image_settings.file_format = "FFMPEG"
-    scene.render.ffmpeg.format = "MPEG4"
-    scene.render.ffmpeg.codec = "H264"
-    scene.render.ffmpeg.constant_rate_factor = "MEDIUM"
-    scene.render.filepath = os.path.abspath(args.output)
-    os.makedirs(os.path.dirname(os.path.abspath(args.output)), exist_ok=True)
+    output_path = os.path.abspath(args.output)
+    output_dir = os.path.dirname(output_path)
+    os.makedirs(output_dir, exist_ok=True)
+    frames_dir = output_path + ".frames"
+    if os.path.isdir(frames_dir):
+        shutil.rmtree(frames_dir)
+    os.makedirs(frames_dir, exist_ok=True)
+
+    # Render a PNG image sequence; Blender 5 no longer exposes the old
+    # FFMPEG image-format enum. Encode the sequence to H.264 with FFmpeg.
+    scene.render.image_settings.file_format = "PNG"
+    scene.render.image_settings.color_mode = "RGB"
+    scene.render.filepath = os.path.join(frames_dir, "frame_")
 
     # Linear movement for predictable race timing.
     for obj in bpy.data.objects:
@@ -159,7 +168,20 @@ def main():
     scene.frame_set(1)
     print("RENDER_CONFIG", args.title, seconds, fps, scene.render.resolution_x, scene.render.resolution_y)
     bpy.ops.render.render(animation=True)
-    print("OUTPUT_MP4", os.path.abspath(args.output))
+
+    ffmpeg_cmd = [
+        "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+        "-framerate", str(fps), "-start_number", "1",
+        "-i", os.path.join(frames_dir, "frame_%04d.png"),
+        "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
+        "-pix_fmt", "yuv420p", "-movflags", "+faststart",
+        output_path,
+    ]
+    subprocess.run(ffmpeg_cmd, check=True)
+    if not os.path.isfile(output_path) or os.path.getsize(output_path) == 0:
+        raise RuntimeError("FFmpeg did not create a valid MP4 output")
+    shutil.rmtree(frames_dir)
+    print("OUTPUT_MP4", output_path)
 
 if __name__ == "__main__":
     main()
