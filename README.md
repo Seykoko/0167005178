@@ -1,36 +1,47 @@
-# Voxel Shorts Studio
+# Voxel Shorts Studio — Higgsfield AI Edition
 
-A GitHub Actions starter pipeline for creating original, Minecraft-inspired voxel 3D shorts with Blender and FFmpeg.
+GitHub Actions workflow that sends a written prompt to the official Higgsfield API, waits for generation, downloads the resulting MP4, verifies it with FFprobe, and uploads it as an Actions artifact.
 
-## What is included
+## Video workflow
 
-- Procedural Blender scene generator (no external assets or paid API required).
-- Original two-character running-race short, with block-built characters, a track, lighting, camera, and keyframed motion.
-- Portrait MP4 output (720x1280, 24 FPS, 25 seconds by default).
-- Manual GitHub Actions render workflow; finished MP4 is uploaded as a workflow artifact.
-- Separate worker test workflow remains available for parallel task-sharding experiments.
+1. ChatGPT prepares the creative brief and production-ready prompt.
+2. GitHub Actions receives the prompt through **Actions → Higgsfield AI Video → Run workflow**.
+3. Python submits the prompt to Higgsfield Wan 2.7 Text-to-Video.
+4. The worker polls the request until it completes or fails.
+5. The worker downloads the MP4 and verifies that it contains a video stream.
+6. GitHub uploads the verified MP4 as the `higgsfield-ai-video` artifact.
 
-## Run a render
+Blender is not used in this video-generation workflow. FFmpeg is installed only as a media utility; the current workflow uses FFprobe to verify the downloaded video.
 
-1. Open **Actions** in this repository.
-2. Select **Render Voxel Short**.
+## Required one-time setup
+
+Create an API key at https://open.higgsfield.ai/api-keys, then add the complete credential as a repository Actions secret:
+
+- Repository → Settings → Secrets and variables → Actions → New repository secret
+- Name: `HF_API_KEY`
+- Secret: paste the complete Higgsfield API credential exactly as issued.
+
+Never commit the API key to the repository or put it in workflow inputs. The key is read only from the GitHub Actions secret.
+
+Higgsfield API is separate from the consumer website subscription and uses a prepaid USD balance. A website subscription or website credits do not automatically fund API usage.
+
+## Run
+
+1. Open the repository's **Actions** tab.
+2. Select **Higgsfield AI Video**.
 3. Choose **Run workflow**.
-4. Optionally set the title and duration.
-5. Download the `voxel-short-mp4` artifact after the run succeeds.
+4. Edit the title, prompt, duration (2–15 seconds), and resolution.
+5. Start the workflow and wait for the job to finish.
+6. Download the `higgsfield-ai-video` artifact.
 
-The first scene is a procedural prototype. It does not reproduce Superasker's videos, characters, models, audio, or storyboards. It uses an original voxel-style race concept as a starting point.
+The workflow is manual-only to avoid accidental paid generations on every push.
 
-## Local render
+## Current scope and limitations
 
-Install Blender (3.6+ recommended) and FFmpeg, then run:
-
-```bash
-blender -b --python scripts/generate_scene.py -- --output output/voxel_short.mp4 --title "Voxel Sprint" --seconds 25
-```
-
-## Current limitations
-
-- No autonomous LLM/AI agents are running in this repository yet. GitHub Actions jobs are workflow runners, not AI agents.
-- No external AI API is used. A genuinely local Ollama/Qwen agent runtime needs a machine with sufficient RAM/compute; standard GitHub-hosted runners are not a reliable free host for that model.
-- This prototype creates a simple original scene from code. It is not yet production-quality character animation, and no sound, voice, lip-sync, complex environments, or automated YouTube upload is included.
-- GitHub-hosted runner concurrency is controlled by GitHub account limits; `max-parallel` is only a requested ceiling.
+- Uses the documented Higgsfield `wan/v2.7/text-to-video` endpoint.
+- One generated clip per workflow run; duration is 2–15 seconds per clip.
+- Portrait 9:16 output.
+- No Blender rendering.
+- No automatic multi-clip story assembly, voice-over, or music mix yet.
+- A successful GitHub workflow requires a valid `HF_API_KEY` secret and sufficient Higgsfield API balance.
+- API access, billing, and live generation have not been verified from this repository until a run completes with an uploaded MP4 artifact.
