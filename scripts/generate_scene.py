@@ -10,7 +10,7 @@ def arguments():
     parser = argparse.ArgumentParser()
     parser.add_argument("--output", default="output/voxel_short.mp4")
     parser.add_argument("--title", default="Voxel Sprint")
-    parser.add_argument("--seconds", type=int, default=20)
+    parser.add_argument("--seconds", type=int, default=25)
     return parser.parse_args(argv)
 
 def material(name, color, roughness=0.8):
