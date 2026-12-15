@@ -1,64 +1,71 @@
-name: Render Voxel Short
-
+name: Higgsfield AI Video
 on:
-  push:
-    paths:
-      - ".github/workflows/render-voxel-short.yml"
-      - "scripts/generate_scene.py"
   workflow_dispatch:
     inputs:
       title:
-        description: "Original short title"
+        description: "Video title"
         required: true
         default: "Voxel Sprint"
         type: string
-      seconds:
-        description: "Video duration (8-30 seconds; default 25)"
+      prompt:
+        description: "Describe the video scene in detail"
         required: true
-        default: "25"
+        default: "A high-quality Minecraft-inspired voxel animation. Two original blocky characters, one wearing a vivid blue shirt and one wearing a vivid red shirt, race each other on a colorful outdoor running track. Both characters have consistent square heads, expressive pixel-style faces, block-built arms and legs. The blue runner starts slightly ahead, the red runner accelerates, both sprint toward the finish line. Dynamic low-angle tracking camera, smooth cinematic movement, energetic action, detailed voxel environment, bright daylight, polished game-animation look, vertical composition. Keep both characters fully visible and preserve their exact clothing colors and blocky designs throughout the clip."
         type: string
-
+      seconds:
+        description: "Clip duration (2-15 seconds)"
+        required: true
+        default: "10"
+        type: string
+      resolution:
+        description: "Output resolution"
+        required: true
+        default: "720p"
+        type: choice
+        options:
+          - 720p
+          - 1080p
 permissions:
   contents: read
-
 jobs:
-  render:
-    name: Build and render MP4
+  generate:
+    name: Generate video with Higgsfield
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 35
     steps:
-      - name: Checkout project
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install Blender and FFmpeg
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install FFmpeg
         run: |
           sudo apt-get update
-          sudo apt-get install -y blender ffmpeg libegl1 libgl1
+          sudo apt-get install -y ffmpeg
 
-      - name: Generate and render original voxel animation
-        shell: bash
+      - name: Generate and verify Higgsfield MP4
         env:
-          SHORT_TITLE: ${{ inputs.title || 'Voxel Sprint' }}
-          SHORT_SECONDS: ${{ inputs.seconds || '25' }}
+          HF_API_KEY: ${{ secrets.HF_API_KEY }}
+          VIDEO_TITLE: ${{ inputs.title }}
+          VIDEO_PROMPT: ${{ inputs.prompt }}
+          VIDEO_SECONDS: ${{ inputs.seconds }}
+          VIDEO_RESOLUTION: ${{ inputs.resolution }}
         run: |
           set -euo pipefail
-          mkdir -p output
-          blender --version
-          blender -b --python scripts/generate_scene.py -- \
-            --output output/voxel_short.mp4 \
-            --title "$SHORT_TITLE" \
-            --seconds "$SHORT_SECONDS"
+          python scripts/higgsfield_video.py \
+            --title "$VIDEO_TITLE" \
+            --prompt "$VIDEO_PROMPT" \
+            --seconds "$VIDEO_SECONDS" \
+            --resolution "$VIDEO_RESOLUTION" \
+            --output output/higgsfield_video.mp4
 
-      - name: Verify MP4 output
-        run: |
-          set -euo pipefail
-          test -s output/voxel_short.mp4
-          ffprobe -v error -show_entries format=duration,size -of default=noprint_wrappers=1 output/voxel_short.mp4
-
-      - name: Upload rendered MP4
+      - name: Upload final MP4
         uses: actions/upload-artifact@v4
         with:
-          name: voxel-short-mp4
-          path: output/voxel_short.mp4
+          name: higgsfield-ai-video
+          path: output/higgsfield_video.mp4
           if-no-files-found: error
           retention-days: 14
