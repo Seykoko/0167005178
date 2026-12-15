@@ -1,0 +1,34 @@
+name: Validate Colab GPU queue
+on:
+  push:
+    paths:
+      - "colab-queue/request.json"
+      - ".github/workflows/validate-colab-queue.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate-request:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate queued request schema
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          p = Path("colab-queue/request.json")
+          if not p.exists():
+              raise SystemExit("Queue request file missing")
+          d = json.loads(p.read_text(encoding="utf-8"))
+          for key in ("request_id", "created_at", "prompt", "status"):
+              if not isinstance(d.get(key), str) or not d[key].strip():
+                  raise SystemExit(f"Missing/invalid field: {key}")
+          if d["status"] != "queued":
+              raise SystemExit("Request status must be queued")
+          print("QUEUE_SCHEMA_PASS")
+          print("Request ID:", d["request_id"])
+          print("Prompt chars:", len(d["prompt"]))
+          PY
