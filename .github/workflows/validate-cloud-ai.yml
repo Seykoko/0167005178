@@ -1,0 +1,28 @@
+name: Validate Cloud AI Agent Foundation
+on:
+  push:
+    branches:
+      - cloud-ai-agent-foundation
+    paths:
+      - "scripts/cloud_ai_agents.py"
+      - ".github/workflows/cloud-ai-agents.yml"
+      - ".github/workflows/validate-cloud-ai.yml"
+  pull_request:
+    paths:
+      - "scripts/cloud_ai_agents.py"
+      - ".github/workflows/cloud-ai-agents.yml"
+      - ".github/workflows/validate-cloud-ai.yml"
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile Python source
+        run: python -m py_compile scripts/cloud_ai_agents.py
+      - name: Validate command interface
+        run: python scripts/cloud_ai_agents.py --help
