@@ -1,0 +1,27 @@
+name: Test 10 Parallel Workers
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  worker:
+    name: Worker ${{ matrix.worker }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      max-parallel: 10
+      matrix:
+        worker: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    steps:
+      - name: Report worker
+        run: |
+          echo "Worker ${{ matrix.worker }} started"
+          echo "Runner: ${{ runner.os }}"
+          date -u
+          sleep 25
+          echo "Worker ${{ matrix.worker }} finished"
