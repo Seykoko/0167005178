@@ -48,6 +48,7 @@ jobs:
           PY
           SHA="$(python -c 'import json; print(json.load(open("request.json"))["request_id"])')"
           CONTENT="$(base64 -w0 request.json)"
+          export CONTENT OLD_SHA BRANCH
           API="https://api.github.com/repos/$REPOSITORY/contents/colab-queue/request.json"
           CURRENT="$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "$API" || true)"
           OLD_SHA="$(python -c 'import json,sys; d=json.load(sys.stdin); print(d.get("sha",""))' <<<"$CURRENT" 2>/dev/null || true)"
