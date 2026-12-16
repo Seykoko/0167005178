@@ -1,0 +1,74 @@
+name: Cloud AI Video Studio (No Blender)
+on:
+  push:
+    branches: [cloud-ai-agent-foundation]
+    paths:
+      - '.github/workflows/cloud-ai-agents.yml'
+      - 'scripts/cloud_ai_agents.py'
+      - 'scripts/cloud_video.py'
+  workflow_dispatch:
+    inputs:
+      title:
+        description: "Video title"
+        required: true
+        default: "Voxel Adventure"
+        type: string
+      idea:
+        description: "Describe the characters, world and action"
+        required: true
+        default: "An original voxel hero runs through a glowing forest, discovers a floating crystal and opens a mysterious portal."
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: cloud-video-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m py_compile scripts/cloud_ai_agents.py scripts/cloud_video.py
+      - run: python -m unittest discover -s tests -v
+  generate-video:
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install FFmpeg only (no Blender)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          ffmpeg -version | head -n 2
+          ffprobe -version | head -n 1
+      - name: Run 11 hosted AI specialist agents
+        env:
+          ZHIPU_API_KEY: ${{ secrets.ZHIPU_API_KEY }}
+          ZHIPU_TEXT_MODEL: glm-4.7-flash
+          VIDEO_TITLE: ${{ inputs.title || 'Voxel Adventure' }}
+          VIDEO_IDEA: ${{ inputs.idea || 'An original voxel hero runs through a glowing forest, discovers a floating crystal and opens a mysterious portal.' }}
+        run: |
+          set -euo pipefail
+          python scripts/cloud_ai_agents.py --title "$VIDEO_TITLE" --idea "$VIDEO_IDEA" --output output/production_plan.json
+      - name: Generate video with free CogVideoX-Flash API and verify MP4
+        env:
+          ZHIPU_API_KEY: ${{ secrets.ZHIPU_API_KEY }}
+          VIDEO_TITLE: ${{ inputs.title }}
+        run: |
+          set -euo pipefail
+          python scripts/cloud_video.py --plan output/production_plan.json --title "$VIDEO_TITLE" --output output/video/final_video.mp4 --qc output/video/video_qc.json
+      - name: Upload MP4 and production evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: cloud-ai-video-${{ github.run_id }}
+          path: |
+            output/production_plan.json
+            output/video/final_video.mp4
+            output/video/video_qc.json
+          if-no-files-found: error
+          retention-days: 14

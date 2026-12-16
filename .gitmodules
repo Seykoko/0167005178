@@ -1,0 +1,3 @@
+[submodule "video-project/cartoon-shorts-kit"]
+	path = video-project/cartoon-shorts-kit
+	url = https://github.com/WinkLore/cartoon-shorts-kit.git
