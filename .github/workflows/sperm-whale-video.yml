@@ -1,0 +1,130 @@
+name: Sperm Whale Video Studio
+
+on:
+  workflow_dispatch:
+    inputs:
+      content_format:
+        description: "Choose an original Sperm Whale content format for a US audience"
+        required: true
+        type: choice
+        options:
+          - Deep-Sea Mystery
+          - Giant Squid Hunt
+          - Whale Communication
+          - Amazing Biology
+          - Myth vs Fact
+          - Ocean Conservation
+          - Cinematic Survival Story
+          - Science Explained
+      duration_minutes:
+        description: "Video duration"
+        required: true
+        type: choice
+        options:
+          - "1"
+          - "5"
+          - "10"
+      title:
+        description: "English video title (optional)"
+        required: false
+        type: string
+      narration_script:
+        description: "Paste the complete original English narration script here"
+        required: true
+        type: string
+      voice_mp3_path:
+        description: "Optional repository path to your recorded MP3, e.g. audio/sperm-whale-voice.mp3"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sperm-whale-video-${{ github.ref }}-${{ github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Checkout project and pinned cartoon-shorts-kit
+        uses: actions/checkout@v4
+        with:
+          ref: sperm-whale-video-studio
+          submodules: recursive
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: video-project/cartoon-shorts-kit/package-lock.json
+
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+
+      - name: Install kit dependencies
+        working-directory: video-project/cartoon-shorts-kit
+        run: npm ci
+
+      - name: Fetch the kit's CC0 assets
+        working-directory: video-project/cartoon-shorts-kit
+        run: npm run fetch-assets
+
+      - name: Type-check the kit and whale composition
+        working-directory: video-project/cartoon-shorts-kit
+        run: |
+          cp ../../video-project/sperm-whale-studio/src/WhaleVideo.tsx ./examples/pirate_ship/WhaleVideo.tsx
+          cp ../../video-project/sperm-whale-studio/src/Root.tsx ./examples/pirate_ship/WhaleRoot.tsx
+          cp ../../video-project/sperm-whale-studio/src/index.ts ./examples/pirate_ship/WhaleIndex.tsx
+          npx tsc --noEmit -p tsconfig.json
+
+      - name: Prepare render settings and optional voice track
+        env:
+          CONTENT_FORMAT: ${{ inputs.content_format }}
+          DURATION_MINUTES: ${{ inputs.duration_minutes }}
+          VIDEO_TITLE: ${{ inputs.title }}
+          NARRATION_SCRIPT: ${{ inputs.narration_script }}
+          VOICE_MP3_PATH: ${{ inputs.voice_mp3_path }}
+        run: node video-project/sperm-whale-studio/scripts/prepare-render.mjs
+
+      - name: Ensure Remotion browser
+        working-directory: video-project/cartoon-shorts-kit
+        run: npx remotion browser ensure
+
+      - name: Render 1080p 60fps MP4
+        working-directory: video-project/cartoon-shorts-kit
+        run: |
+          mkdir -p ../sperm-whale-studio/out
+          npx remotion render examples/pirate_ship/WhaleIndex.tsx SpermWhaleVideo ../sperm-whale-studio/out/sperm-whale-video.mp4 --props=public/sperm-whale-props.json --codec=h264 --gl=swangle --concurrency=2 --timeout=120000
+
+      - name: Verify MP4 metadata
+        run: |
+          set -euo pipefail
+          VIDEO="video-project/sperm-whale-studio/out/sperm-whale-video.mp4"
+          test -s "$VIDEO"
+          ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,width,height,r_frame_rate -show_entries format=duration,size -of json "$VIDEO" | tee video-project/sperm-whale-studio/out/video_qc.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          p = Path("video-project/sperm-whale-studio/out/video_qc.json")
+          d = json.loads(p.read_text())
+          v = d["streams"][0]
+          assert (v["width"], v["height"]) == (1080, 1920), v
+          assert v["r_frame_rate"] == "60/1", v
+          print("RESULT: PASS — MP4 exists, 1080x1920, 60fps")
+          PY
+
+      - name: Upload video, script and QC evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sperm-whale-video-${{ github.run_id }}
+          path: |
+            video-project/sperm-whale-studio/out/
+          if-no-files-found: warn
+          retention-days: 14
