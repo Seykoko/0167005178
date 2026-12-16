@@ -1,5 +1,11 @@
 name: Cloud AI Video Studio (No Blender)
 on:
+  push:
+    branches: [cloud-ai-agent-foundation]
+    paths:
+      - '.github/workflows/cloud-ai-agents.yml'
+      - 'scripts/cloud_ai_agents.py'
+      - 'scripts/cloud_video.py'
   workflow_dispatch:
     inputs:
       title:
@@ -44,8 +50,8 @@ jobs:
         env:
           ZHIPU_API_KEY: ${{ secrets.ZHIPU_API_KEY }}
           ZHIPU_TEXT_MODEL: glm-4.7-flash
-          VIDEO_TITLE: ${{ inputs.title }}
-          VIDEO_IDEA: ${{ inputs.idea }}
+          VIDEO_TITLE: ${{ inputs.title || 'Voxel Adventure' }}
+          VIDEO_IDEA: ${{ inputs.idea || 'An original voxel hero runs through a glowing forest, discovers a floating crystal and opens a mysterious portal.' }}
         run: |
           set -euo pipefail
           python scripts/cloud_ai_agents.py --title "$VIDEO_TITLE" --idea "$VIDEO_IDEA" --output output/production_plan.json
